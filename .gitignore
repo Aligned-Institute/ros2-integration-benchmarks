@@ -1,15 +1,23 @@
+# Python / virtual environments
+.venv/
 __pycache__/
 *.py[cod]
-*$py.class
 *.egg-info/
 dist/
 build/
-.venv/
-venv/
-.pytest_cache/
+
+# OS & editor artifacts
 .DS_Store
-log/
-install/
-*.bag
-*.db3
-*.mcap
+.vscode/
+.idea/
+
+# Secrets / credentials (never commit)
+.env
+.env.*
+*.key
+*api*.txt
+
+# Private / internal workspace assets (never commit to public OSS repo)
+docs/
+media/
+HANDOFF.md

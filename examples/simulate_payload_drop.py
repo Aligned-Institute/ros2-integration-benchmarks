@@ -25,7 +25,7 @@ def run_simulation() -> None:
         dim=10000,
         seed=2026,
         window_size=5,
-        anomaly_threshold=0.42,
+        use_level_codebook=True,
     )
 
     dt = 0.001  # 1,000 Hz control loop
