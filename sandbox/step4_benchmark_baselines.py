@@ -44,6 +44,21 @@ class Episode:
     timestamps: np.ndarray
     torques: np.ndarray
     velocities: np.ndarray
+    wrist_force_n: np.ndarray
+
+
+def _with_wrist_ft_sensor(mjcf_xml: str) -> str:
+    """Attach a 3-axis force sensor site at the end-effector flange."""
+    xml = mjcf_xml.replace(
+        '<geom type="box" size="0.035 0.045 0.035" mass="0.4" rgba="0.9 0.5 0.1 1"/>',
+        '<geom type="box" size="0.035 0.045 0.035" mass="0.4" rgba="0.9 0.5 0.1 1"/>\n'
+        '                  <site name="wrist_ft_site" pos="0.035 0 0" size="0.01"/>',
+    )
+    xml = xml.replace(
+        "</mujoco>",
+        '  <sensor>\n    <force name="wrist_force" site="wrist_ft_site"/>\n  </sensor>\n</mujoco>',
+    )
+    return xml
 
 
 def record_mujoco_episode(
@@ -51,10 +66,13 @@ def record_mujoco_episode(
     drop_step: Optional[int],
     rng: np.random.Generator,
     torque_noise_std: float = 5.5,
+    wrist_force_noise_std: float = 0.8,
     total_steps: int = 700,
 ) -> Episode:
     """Record one 1,000 Hz MuJoCo episode with randomized mass, noise, and 1-ms spikes."""
-    xml = ARM_MJCF.replace('mass="2.5"', f'mass="{payload_mass_kg:.2f}"')
+    xml = _with_wrist_ft_sensor(
+        ARM_MJCF.replace('mass="2.5"', f'mass="{payload_mass_kg:.2f}"')
+    )
     model = mujoco.MjModel.from_xml_string(xml)
     data = mujoco.MjData(model)
 
@@ -68,6 +86,7 @@ def record_mujoco_episode(
     timestamps = np.zeros(total_steps, dtype=np.float64)
     torques = np.zeros(total_steps, dtype=np.float64)
     velocities = np.zeros(total_steps, dtype=np.float64)
+    wrist_force_n = np.zeros(total_steps, dtype=np.float64)
 
     # Inject 2 brief 1-ms negative sensor glitches during nominal phase to test false alarms
     glitch_steps = set(rng.integers(310, 415, size=2).tolist())
@@ -88,12 +107,16 @@ def record_mujoco_episode(
 
         raw_load = float(-data.qfrc_bias[1] + data.qfrc_constraint[1])
         noisy_load = raw_load + float(rng.normal(0.0, torque_noise_std))
+        raw_wrist_f = float(np.linalg.norm(data.sensordata[:3]))
+        noisy_wrist_f = raw_wrist_f + float(rng.normal(0.0, wrist_force_noise_std))
         if step in glitch_steps:
             noisy_load -= 28.0  # Single-tick EMI / sensor dropout glitch
+            noisy_wrist_f = max(0.0, noisy_wrist_f - 14.0)
 
         timestamps[step] = t_sec
         torques[step] = noisy_load
         velocities[step] = float(-data.qvel[1]) + float(rng.normal(0.0, 0.05))
+        wrist_force_n[step] = max(0.0, noisy_wrist_f)
 
     return Episode(
         has_drop=drop_step is not None,
@@ -102,6 +125,7 @@ def record_mujoco_episode(
         timestamps=timestamps,
         torques=torques,
         velocities=velocities,
+        wrist_force_n=wrist_force_n,
     )
 
 
@@ -297,6 +321,83 @@ class HDCReflexBenchmarkWrapper:
         return trigger_step, latencies
 
 
+class HDCReflexWristFTWrapper:
+    """Dual-channel 10,000-Bit HDC Reflex Supervisor (Shoulder Torque + Wrist F/T Fusion)."""
+
+    name = "HDC Supervisor (+Wrist FT)"
+    model_bytes = 2500  # 2 x 10,000-bit nominal prototype vectors (joint + wrist F/T)
+    online_adapt = "One-Shot"
+
+    def run_episode(self, ep: Episode, start_step: int = 300) -> Tuple[Optional[int], List[float]]:
+        # Channel A: Shoulder joint torque (relaxed -1 bin gate for 1.5 kg recall)
+        joint_sup = PayloadDropSupervisor(
+            dim=10000,
+            seed=2026,
+            window_size=5,
+            torque_min=20.0,
+            torque_max=100.0,
+            accel_min=-20.0,
+            accel_max=20.0,
+            num_bins=16,
+            anomaly_threshold=0.06,
+            use_level_codebook=True,
+        )
+        joint_sup.calibrate_nominal(
+            ep.torques[250:300], ep.velocities[250:300], ep.timestamps[250:300]
+        )
+        joint_sup.absence_torque_bin_max = max(0, joint_sup.expected_torque_bin - 1)
+
+        # Channel B: 6-axis wrist F/T magnitude at the end-effector flange
+        wrist_sup = PayloadDropSupervisor(
+            dim=10000,
+            seed=2027,
+            window_size=5,
+            torque_min=0.0,
+            torque_max=50.0,
+            accel_min=-20.0,
+            accel_max=20.0,
+            num_bins=16,
+            anomaly_threshold=0.08,
+            use_level_codebook=True,
+        )
+        wrist_sup.calibrate_nominal(
+            ep.wrist_force_n[250:300], ep.velocities[250:300], ep.timestamps[250:300]
+        )
+        wrist_sup.absence_torque_bin_max = max(0, wrist_sup.expected_torque_bin - 2)
+
+        from collections import deque
+
+        joint_hits = deque(maxlen=12)
+        wrist_hits = deque(maxlen=12)
+        wrist_sustained = 0
+        latencies: List[float] = []
+        trigger_step = None
+        for step in range(start_step, len(ep.torques)):
+            r_joint = joint_sup.step(
+                effort=float(ep.torques[step]),
+                velocity=float(ep.velocities[step]),
+                timestamp=float(ep.timestamps[step]),
+            )
+            r_wrist = wrist_sup.step(
+                effort=float(ep.wrist_force_n[step]),
+                velocity=float(ep.velocities[step]),
+                timestamp=float(ep.timestamps[step]),
+            )
+            if r_joint.ready and r_wrist.ready:
+                latencies.append(r_joint.latency_us + r_wrist.latency_us)
+            joint_hits.append(1 if r_joint.payload_drop else 0)
+            wrist_hits.append(1 if r_wrist.payload_drop else 0)
+            # Sustained wrist-force absence (below empty-flange band) catches drops during deceleration
+            if r_wrist.ready and r_wrist.torque_bin <= 2:
+                wrist_sustained += 1
+            else:
+                wrist_sustained = 0
+            dual_confirmed = sum(joint_hits) >= 2 and sum(wrist_hits) >= 3
+            if (dual_confirmed or wrist_sustained >= 35) and trigger_step is None:
+                trigger_step = step
+        return trigger_step, latencies
+
+
 def evaluate_detector(detector, episodes: List[Episode]) -> Dict[str, object]:
     tp = fp = tn = fn = 0
     delays_ms: List[int] = []
@@ -370,6 +471,7 @@ def main() -> None:
         KalmanInnovationDetector(),
         gru,
         HDCReflexBenchmarkWrapper(),
+        HDCReflexWristFTWrapper(),
     ]
 
     print("\n--- Head-to-Head Results (20 Held-Out MuJoCo Episodes, 1,000 Hz) ---")

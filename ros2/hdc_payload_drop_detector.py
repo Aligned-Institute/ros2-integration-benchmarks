@@ -20,7 +20,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, String
 
-from hdc_robotics.detector import PayloadDropSupervisor
+from hdc_robotics.backends import create_supervisor_backend
 
 
 class HDCPayloadDropDetector(Node):
@@ -29,6 +29,12 @@ class HDCPayloadDropDetector(Node):
     def __init__(self) -> None:
         super().__init__("hdc_payload_drop_detector")
 
+        self.declare_parameter("backend", "local")  # 'local' (reference HDC) or 'http'
+        self.declare_parameter("endpoint_url", "")
+        self.declare_parameter("calibrate_url", "")
+        self.declare_parameter("api_key_env", "")
+        self.declare_parameter("timeout_sec", 0.25)
+        self.declare_parameter("fail_closed", False)
         self.declare_parameter("target_joint_index", 1)  # Shoulder pitch joint
         self.declare_parameter("window_size", 5)
         self.declare_parameter("use_level_codebook", True)
@@ -39,6 +45,7 @@ class HDCPayloadDropDetector(Node):
         self.declare_parameter("accel_max", 10.0)
         self.declare_parameter("calibration_ticks", 0)  # >0 enables one-shot online calibration
 
+        self.backend_name = str(self.get_parameter("backend").value)
         self.target_joint = int(self.get_parameter("target_joint_index").value)
         self.calibration_ticks = int(self.get_parameter("calibration_ticks").value)
         self._cal_efforts: List[float] = []
@@ -46,7 +53,13 @@ class HDCPayloadDropDetector(Node):
         self._cal_timestamps: List[float] = []
         self._calibrated = self.calibration_ticks <= 0
 
-        self.supervisor = PayloadDropSupervisor(
+        self.supervisor = create_supervisor_backend(
+            backend=self.backend_name,
+            endpoint_url=str(self.get_parameter("endpoint_url").value),
+            calibrate_url=str(self.get_parameter("calibrate_url").value),
+            api_key_env=str(self.get_parameter("api_key_env").value),
+            timeout_sec=float(self.get_parameter("timeout_sec").value),
+            fail_closed=bool(self.get_parameter("fail_closed").value),
             dim=10000,
             seed=2026,
             window_size=int(self.get_parameter("window_size").value),

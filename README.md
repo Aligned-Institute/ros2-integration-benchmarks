@@ -5,6 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![ROS 2 Humble / Jazzy](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-0d9488.svg)](ros2/hdc_payload_drop_detector.py)
+[![CI](https://github.com/Aligned-Institute/ros2-integration-benchmarks/actions/workflows/ci.yml/badge.svg)](https://github.com/Aligned-Institute/ros2-integration-benchmarks/actions/workflows/ci.yml)
 
 > **Part of the [Aligned Sovereign Intelligence Institute](https://aligned-institute.com/neuroai/) NeuroAI & Robotics Research Program — Powered by [o-machine](https://o-machine.com).**
 >
@@ -83,11 +84,27 @@ On Ubuntu 22.04 / 24.04 with **ROS 2 Humble** or **Jazzy** (`rclpy`, `sensor_msg
 
 ```bash
 source /opt/ros/jazzy/setup.bash
+# Default: local pure-Python reference HDC backend
 python3 ros2/hdc_payload_drop_detector.py
+
+# Pluggable HTTP/JSON backend (remote evaluation API or local edge daemon)
+python3 ros2/hdc_payload_drop_detector.py --ros-args \
+  -p backend:=http \
+  -p endpoint_url:=http://127.0.0.1:8080/step \
+  -p api_key_env:=SUPERVISOR_API_KEY
 ```
 
 - **Subscribes:** `/joint_states` (`sensor_msgs/msg/JointState`)
 - **Publishes:** `/safety/emergency_stop` (`std_msgs/msg/Bool`), `/safety/threat_classification` (`std_msgs/msg/String`)
+
+### One-Command Docker Reproducibility Harness
+
+Run the full unit test suite (13 tests) and the 20-episode 1,000 Hz MuJoCo 4.0 comparative baseline benchmark (including dual-channel Shoulder Torque + Wrist F/T fusion) in a pinned container:
+
+```bash
+docker build -t ros2-integration-benchmarks .
+docker run --rm ros2-integration-benchmarks
+```
 
 ---
 
@@ -98,18 +115,22 @@ ros2-integration-benchmarks/
 ├── hdc_robotics/
 │   ├── __init__.py
 │   ├── algebra.py                 # 10,000-bit HDCAlgebra (bit-packed permute, bit-sliced N=3/5 bundle, LHV, POPCNT)
+│   ├── backends.py                # Pluggable SupervisorBackend protocol (local HDC & generic HTTP/JSON adapter)
 │   └── detector.py                # PayloadDropSupervisor (LHV codebooks, one-shot calibration, invertible AbsenceSignal)
 ├── ros2/
-│   └── hdc_payload_drop_detector.py  # ROS 2 Node (BEST_EFFORT SensorData QoS + online calibration param)
+│   └── hdc_payload_drop_detector.py  # ROS 2 Node (BEST_EFFORT SensorData QoS + pluggable backend & online calibration)
 ├── examples/
 │   └── simulate_payload_drop.py   # Standalone 1,000 Hz 6-DOF payload-detachment skeleton demo
 ├── sandbox/
 │   ├── step1_hdc_playground.py    # Interactive 10k-bit primitives, capacity curve & absence unwinding
 │   ├── step2_multifault_classifier.py # 6-DOF 4-class associative memory (5 KB) + LHV vs. Orthogonal noise ablation
 │   ├── step3_mujoco_arm_poc.py    # Real 1,000 Hz MuJoCo 4.0 6-DOF arm lifting & dropping a 2.5 kg cube
-│   └── step4_benchmark_baselines.py   # 20-episode MuJoCo benchmark: Static Threshold vs. Kalman vs. GRU vs. HDC
+│   └── step4_benchmark_baselines.py   # 20-episode MuJoCo benchmark: Threshold vs. Kalman vs. GRU vs. HDC (+Wrist F/T)
 ├── tests/
-│   └── test_hdc_invariants.py     # 9 Peer-Review Audit Checklist unit tests
+│   ├── test_hdc_invariants.py     # 9 Peer-Review Audit Checklist unit tests
+│   └── test_backends.py           # 4 pluggable backend parity & HTTP/JSON adapter unit tests
+├── .github/workflows/ci.yml       # GitHub Actions CI (Python 3.10 & 3.12)
+├── Dockerfile                     # Pinned reproducibility container (tests + MuJoCo benchmark)
 ├── pyproject.toml
 ├── LICENSE                        # MIT
 └── README.md
