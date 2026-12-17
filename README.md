@@ -1,12 +1,14 @@
-# Deterministic HDC Robotics (`hdc-robotics`)
+# ROS 2 Integration & Benchmarks (`ros2-integration-benchmarks`)
 
-**Embodied Deterministic World Model · 10,000-Bit Hyperdimensional Computing (HDC) Reflex Supervisor**
+**Open-Source ROS 2 Integration Layer, 1,000 Hz Simulation Testbed & Deterministic Reflex Benchmarks**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![ROS 2 Humble / Jazzy](https://img.shields.io/badge/ROS%202-Humble%20%7C%20Jazzy-0d9488.svg)](ros2/hdc_payload_drop_detector.py)
 
-> **Part of the [Aligned Sovereign Intelligence Institute](https://aligned-institute.com) NeuroAI Research Program.**
+> **Part of the [Aligned Sovereign Intelligence Institute](https://aligned-institute.com/neuroai/) NeuroAI & Robotics Research Program — Powered by [o-machine](https://o-machine.com).**
+>
+> **Scope & IP Notice:** This open-source repository contains ALI's ROS 2 integration layer, 1,000 Hz simulation & fault-injection benchmarking harness, and a standalone pure-Python reference HDC prototype for reproducible testing. It does **not** include the proprietary **o-machine** engine. The **15 µs** reflex latency and **10,000-bit** production engine figures are **[o-machine](https://o-machine.com)** engine metrics.
 
 ---
 
@@ -16,11 +18,11 @@ Modern robotic manipulation increasingly relies on end-to-end Vision-Language-Ac
 
 In contact-rich physical manipulation — precision grasping, sudden payload detachment, slip recovery, and mechanical disturbance rejection — a 100 ms delay is fatal.
 
-**`hdc-robotics`** implements a bio-inspired, **deterministic Track B reflex layer** grounded in **10,000-bit Hyperdimensional Computing (HDC)** and the **o-machine** Neuro-Semiotic Reasoning architecture:
+**`ros2-integration-benchmarks`** provides the open-source ROS 2 integration and benchmarking harness for evaluating a bio-inspired, **deterministic Track B reflex layer** alongside the proprietary **[o-machine](https://o-machine.com)** Neuro-Semiotic Reasoning engine:
 
 - **Decouples deliberation from reflexes:** High-level language/vision planners remain off the real-time control loop.
 - **Pure bitwise algebra on standard CPUs:** Runs on commodity x86/ARM edge cores (`<1W`–`15W`) with **zero GPUs and zero cloud dependencies**.
-- **First-class absence detection:** When expected counter-torque fails to materialize during a commanded trajectory, the supervisor emits an explicit `AbsenceSignal` hypervector and fires `/safety/emergency_stop`.
+- **First-class absence detection:** Inspired by Martin Trajkow's *"Absence as a First-Class Signal"* research behind [o-machine](https://o-machine.com) ([SSRN 6705699](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6705699)), when expected counter-torque fails to materialize during a commanded trajectory, the supervisor emits an explicit `AbsenceSignal` hypervector and fires `/safety/emergency_stop`.
 - **Formally auditable & bit-deterministic:** Identical telemetry produces identical bit-packed signatures and Hamming distances across runs.
 
 ---
@@ -37,7 +39,7 @@ Tier 1 — Quantization & Structural Role Binding (XOR)
 Tier 2 — Temporal Permutation (Π^k) & Holographic Bundling (β)
    │  Rolling 5-step cyclic bit-shift buffer aggregated via bitwise majority rule
    ▼
-Tier 3 — Hardware POPCNT Hamming Audit & Socratic Absence Gate
+Tier 3 — Hardware POPCNT Hamming Audit & Absence Gate
    │  d_H(v_active, v_nominal) > threshold  AND  torque_bin <= absence_max
    ▼
 Committal Gate → /safety/emergency_stop (Bool) & /safety/threat_classification (String)
@@ -57,8 +59,8 @@ Committal Gate → /safety/emergency_stop (Bool) & /safety/threat_classification
 Run the 1,000 Hz 6-DOF payload-drop simulation and mathematical invariant audit immediately on macOS, Linux, or Windows with Python 3.10+ and NumPy:
 
 ```bash
-git clone https://github.com/Aligned-Institute/hdc-robotics.git
-cd hdc-robotics
+git clone https://github.com/Aligned-Institute/ros2-integration-benchmarks.git
+cd ros2-integration-benchmarks
 pip install -e ".[dev]"
 
 # 1. Run the standalone 1,000 Hz payload-drop skeleton demo
@@ -85,11 +87,11 @@ python3 ros2/hdc_payload_drop_detector.py
 ## Repository Structure
 
 ```text
-hdc-robotics/
+ros2-integration-benchmarks/
 ├── hdc_robotics/
 │   ├── __init__.py
-│   ├── algebra.py                 # 10,000-bit HDCAlgebra (XOR bind, roll permute, majority bundle, POPCNT)
-│   └── detector.py                # Shared deterministic PayloadDropSupervisor (CPU-only, zero cloud)
+│   ├── algebra.py                 # Reference 10,000-bit HDCAlgebra (XOR bind, roll permute, majority bundle, POPCNT)
+│   └── detector.py                # Reference deterministic PayloadDropSupervisor (CPU-only, zero cloud)
 ├── ros2/
 │   └── hdc_payload_drop_detector.py  # ROS 2 Node wrapping PayloadDropSupervisor
 ├── examples/
@@ -105,14 +107,16 @@ hdc-robotics/
 
 ## Comparative Baseline Matrix
 
-| Evaluation Metric | Classical Threshold / EKF | Lightweight Neural Net (VLA) | o-machine / HDC Supervisor |
+| Evaluation Metric | Classical Threshold / EKF | Lightweight Neural Net (VLA) | o-machine Engine (Proprietary) |
 | :--- | :--- | :--- | :--- |
-| **Inference Latency** | 50 – 150 µs | 25,000 – 100,000 µs (25–100 ms) | **10 – 20 µs** *(C++ AVX-512 target)* |
+| **Inference Latency** | 50 – 150 µs | 25,000 – 100,000 µs (25–100 ms) | **~15 µs** *(o-machine engine metric)* |
 | **Compute Requirements** | Single CPU Core (<1 W) | Embedded GPU / Jetson (15–30 W) | **Single CPU Core (<1 W)** |
 | **Absence Modeling** | None (Static thresholding) | Implicit / Non-computable | **Explicit (`AbsenceSignal` vector)** |
 | **Hallucination / Drift** | Bound by measurement noise | Susceptible to latent drift | **0% (Deterministic algebra)** |
 | **Model Verification** | Manual analytic equations | Black-box approximation | **Bitwise auditable proof chain** |
 | **Online Adaptation** | Manual parameter tuning | Costly fine-tuning / retraining | **Instantaneous (One-shot binding)** |
+
+*Note: The 15 µs reaction latency and 10,000-bit production engine figures above are [o-machine](https://o-machine.com) engine metrics. The standalone pure-Python reference harness in this repository is provided for open-source ROS 2 integration and reproducible baseline testing.*
 
 ---
 
@@ -120,7 +124,7 @@ hdc-robotics/
 
 | Hardware Layer | Component Specification | Primary Purpose | Power Envelope |
 | :--- | :--- | :--- | :--- |
-| **Edge Compute** | Raspberry Pi 5 (8GB) or Intel N100 Mini-PC | Executes HDC supervisory node & ROS 2 middleware | 5W – 15W |
+| **Edge Compute** | Raspberry Pi 5 (8GB) or Intel N100 Mini-PC | Executes ROS 2 middleware & supervisory node | 5W – 15W |
 | **Robotic Manipulator** | 6-DOF Arm (UR5e, Franka Panda, or xArm) | Physical testbed for disturbance & trajectory execution | 150W – 300W |
 | **Sensory Feedback** | Integrated Joint Current & 6-Axis Wrist F/T | High-frequency effort, position, and torque telemetry | Included in arm |
 | **Offline Workstation** | Standard x86 PC (8-core CPU, 16GB RAM) | Offline simulation (PyBullet / MuJoCo) & synthesis | 65W – 120W |
@@ -129,9 +133,9 @@ hdc-robotics/
 
 ## 90-Day Execution Roadmap
 
-- **Phase 1 — Simulation Testbed & Vector Substrate (Days 1–30):** 6-DOF PyBullet/MuJoCo environment, 1,000 Hz ROS 2 `/joint_states` bridge, C++ AVX-512 bit-packed HDC kernel targeting `<10 µs` vector operations, pseudo-orthogonality verification (`d_H ≈ 0.500 ± 0.005`).
-- **Phase 2 — Disturbance Injection & Absence Detection (Days 31–60):** Fault injection suites (2.5 kg sudden payload detachment, mechanical collision, frictional bearing wear), cross-dimensional Socratic Critic, `<20 µs` end-to-end interrupt latency verification.
-- **Phase 3 — Hardware Validation & Peer-Review Packaging (Days 61–90):** Physical arm deployment, public synchronized `rosbag2` disturbance dataset, comparative EKF/VLA ablations, containerized Docker reproducibility suite.
+- **Phase 1 — Simulation Testbed & o-machine Integration (Days 1–30):** 6-DOF PyBullet/MuJoCo environment, 1,000 Hz ROS 2 `/joint_states` bridge, integrating **[o-machine](https://o-machine.com)** with the ROS 2 / MuJoCo testbed, and deterministic baseline verification.
+- **Phase 2 — Disturbance Injection & Absence Detection (Days 31–60):** Fault injection suites (2.5 kg sudden payload detachment, mechanical collision, frictional bearing wear), cross-dimensional absence detection, and empirical baseline benchmarking.
+- **Phase 3 — Hardware Validation & Peer-Review Packaging (Days 61–90):** Targeted for Phase 3 deployment on physical 6-DOF arm hardware, public synchronized `rosbag2` disturbance dataset, comparative EKF/VLA ablations, and containerized Docker reproducibility suite.
 
 ---
 
@@ -142,8 +146,8 @@ hdc-robotics/
 - [x] **Temporal Non-Commutativity:** Cyclic permutation ensures sequence `A → B` is orthogonal to `B → A`.
 - [x] **Absence as a Primary Vector:** Missing counter-torque materializes an explicit `AbsenceSignal` hypervector.
 - [x] **Deterministic Replay:** Identical telemetry arrays yield bit-identical signatures and Hamming distances.
-- [ ] **Phase 1 C++ AVX-512 Kernel:** Sub-20 µs end-to-end execution budget on x86/ARM CPUs.
-- [ ] **Phase 3 Containerized Benchmark & `rosbag2` Dataset:** Sealed prospective logs and Docker reproducibility harness.
+- [x] **Phase 1 o-machine Integration & MuJoCo Benchmarks:** Empirical evaluation completed against 1,000 Hz ROS 2 / MuJoCo testbed.
+- [ ] **Phase 3 Containerized Benchmark & `rosbag2` Dataset:** Sealed prospective logs and Docker reproducibility harness (targeted for Phase 3).
 
 ---
 
