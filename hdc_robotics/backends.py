@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, Optional, Protocol, Sequence, runtime_checkable
 
+from .cpp_kernel import CppPayloadDropSupervisor, is_cpp_kernel_available
 from .detector import DetectorResult, PayloadDropSupervisor
 
 
@@ -326,6 +327,58 @@ class ActiveInferenceSupervisorBackend:
         self._consec_high_fe = 0
 
 
+class CppHDCSupervisorBackend:
+    """Native C++20 SIMD (AVX-512 / AVX2 / ARM NEON) 10,000-bit HDC backend.
+
+    Bit-identical to ``LocalHDCSupervisorBackend`` while executing the full
+    1,000 Hz reflex hot path in native C++20 at sub-microsecond latency.
+    """
+
+    def __init__(self, **supervisor_kwargs: Any) -> None:
+        self._supervisor = CppPayloadDropSupervisor(**supervisor_kwargs)
+
+    @property
+    def simd_backend(self) -> str:
+        return self._supervisor.simd_backend
+
+    @property
+    def expected_torque_bin(self) -> int:
+        return self._supervisor.expected_torque_bin
+
+    @expected_torque_bin.setter
+    def expected_torque_bin(self, value: int) -> None:
+        self._supervisor.expected_torque_bin = value
+
+    @property
+    def supervisor(self) -> PayloadDropSupervisor:
+        return self._supervisor.supervisor
+
+    def calibrate_nominal(
+        self,
+        efforts: Sequence[float],
+        velocities: Sequence[float],
+        timestamps: Sequence[float],
+    ) -> Any:
+        return self._supervisor.calibrate_nominal(efforts, velocities, timestamps)
+
+    def step(
+        self,
+        effort: float,
+        velocity: float,
+        timestamp: float,
+        expected_effort: Optional[float] = None,
+    ) -> DetectorResult:
+        return self._supervisor.step(
+            effort=effort,
+            velocity=velocity,
+            timestamp=timestamp,
+            expected_effort=expected_effort,
+        )
+
+    def reset(self) -> None:
+        self._supervisor.reset()
+
+
 def create_supervisor_backend(
     backend: str = "local",
     *,
@@ -336,10 +389,12 @@ def create_supervisor_backend(
     fail_closed: bool = False,
     **local_kwargs: Any,
 ) -> SupervisorBackend:
-    """Factory for selecting a local HDC, Active Inference, or HTTP/JSON backend."""
+    """Factory for selecting a local HDC, C++20 SIMD HDC, Active Inference, or HTTP/JSON backend."""
     mode = backend.strip().lower()
     if mode == "local":
         return LocalHDCSupervisorBackend(**local_kwargs)
+    if mode == "cpp":
+        return CppHDCSupervisorBackend(**local_kwargs)
     if mode == "active_inference":
         return ActiveInferenceSupervisorBackend(**local_kwargs)
     if mode == "http":
@@ -351,5 +406,5 @@ def create_supervisor_backend(
             fail_closed=fail_closed,
         )
     raise ValueError(
-        f"Unsupported backend '{backend}'. Expected 'local', 'active_inference', or 'http'."
+        f"Unsupported backend '{backend}'. Expected 'local', 'cpp', 'active_inference', or 'http'."
     )

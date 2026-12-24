@@ -47,7 +47,9 @@ from hdc_robotics.backends import (
     LocalHDCSupervisorBackend,
     SupervisorBackend,
     create_supervisor_backend,
+    is_cpp_kernel_available,
 )
+from hdc_robotics.cpp_kernel import CppPayloadDropSupervisor, simd_backend
 from sandbox.step3_mujoco_arm_poc import ARM_MJCF
 from sandbox.step4_benchmark_baselines import (
     Episode,
@@ -366,6 +368,82 @@ class ActiveInferenceWristFTWrapper:
         return trigger_step, latencies
 
 
+class CppHDCReflexWristFTWrapper:
+    """Native C++20 SIMD Dual-Channel 10,000-Bit HDC Supervisor (+Wrist F/T)."""
+
+    model_bytes = 2500
+    online_adapt = "One-Shot"
+
+    def __init__(self) -> None:
+        self.name = f"HDC C++20 ({simd_backend()} +FT)"
+
+    def run_episode(self, ep: Episode, start_step: int = 300) -> Tuple[Optional[int], List[float]]:
+        from collections import deque
+
+        joint_sup = CppPayloadDropSupervisor(
+            dim=10000,
+            seed=2026,
+            window_size=5,
+            torque_min=20.0,
+            torque_max=100.0,
+            accel_min=-20.0,
+            accel_max=20.0,
+            num_bins=16,
+            anomaly_threshold=0.06,
+            use_level_codebook=True,
+        )
+        joint_sup.calibrate_nominal(
+            ep.torques[250:300], ep.velocities[250:300], ep.timestamps[250:300]
+        )
+        joint_sup.absence_torque_bin_max = max(0, joint_sup.expected_torque_bin - 1)
+
+        wrist_sup = CppPayloadDropSupervisor(
+            dim=10000,
+            seed=2027,
+            window_size=5,
+            torque_min=0.0,
+            torque_max=50.0,
+            accel_min=-20.0,
+            accel_max=20.0,
+            num_bins=16,
+            anomaly_threshold=0.08,
+            use_level_codebook=True,
+        )
+        wrist_sup.calibrate_nominal(
+            ep.wrist_force_n[250:300], ep.velocities[250:300], ep.timestamps[250:300]
+        )
+        wrist_sup.absence_torque_bin_max = max(0, wrist_sup.expected_torque_bin - 2)
+
+        joint_hits = deque(maxlen=12)
+        wrist_hits = deque(maxlen=12)
+        wrist_sustained = 0
+        latencies: List[float] = []
+        trigger_step = None
+        for step in range(start_step, len(ep.torques)):
+            r_joint = joint_sup.step(
+                effort=float(ep.torques[step]),
+                velocity=float(ep.velocities[step]),
+                timestamp=float(ep.timestamps[step]),
+            )
+            r_wrist = wrist_sup.step(
+                effort=float(ep.wrist_force_n[step]),
+                velocity=float(ep.velocities[step]),
+                timestamp=float(ep.timestamps[step]),
+            )
+            if r_joint.ready and r_wrist.ready:
+                latencies.append(r_joint.latency_us + r_wrist.latency_us)
+            joint_hits.append(1 if r_joint.payload_drop else 0)
+            wrist_hits.append(1 if r_wrist.payload_drop else 0)
+            if r_wrist.ready and r_wrist.torque_bin <= 2:
+                wrist_sustained += 1
+            else:
+                wrist_sustained = 0
+            dual_confirmed = sum(joint_hits) >= 2 and sum(wrist_hits) >= 3
+            if (dual_confirmed or wrist_sustained >= 35) and trigger_step is None:
+                trigger_step = step
+        return trigger_step, latencies
+
+
 def _compute_metrics_from_outcomes(
     outcomes: Sequence[Tuple[bool, bool]],
 ) -> Tuple[float, float, float, float]:
@@ -515,7 +593,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--backend",
-        choices=("all", "local", "active_inference"),
+        choices=("all", "local", "cpp", "active_inference"),
         default="all",
         help="Which comparator(s) to evaluate",
     )
@@ -572,8 +650,12 @@ def main() -> None:
             HDCReflexBenchmarkWrapper(),
             HDCReflexWristFTWrapper(),
         ]
+        if is_cpp_kernel_available():
+            detectors.append(CppHDCReflexWristFTWrapper())
     elif args.backend == "local":
         detectors = [HDCReflexBenchmarkWrapper(), HDCReflexWristFTWrapper()]
+    elif args.backend == "cpp":
+        detectors = [CppHDCReflexWristFTWrapper()]
     elif args.backend == "active_inference":
         detectors = [ActiveInferenceBenchmarkWrapper(), ActiveInferenceWristFTWrapper()]
 

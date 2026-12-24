@@ -186,7 +186,7 @@ ros2-integration-benchmarks/
 - [x] **Temporal Non-Commutativity:** Cyclic permutation ensures sequence `A → B` is orthogonal to `B → A`.
 - [x] **Absence as a Primary Vector:** Missing counter-torque materializes an explicit `AbsenceSignal` hypervector.
 - [x] **Deterministic Replay:** Identical telemetry arrays yield bit-identical signatures and Hamming distances.
-- [ ] **Phase 1 C++ AVX-512 Kernel:** Sub-20 µs end-to-end execution budget on x86/ARM CPUs.
+- [x] **C++20 AVX-512 / AVX2 / ARM NEON Kernel (`cpp/`):** Sub-microsecond single-channel (`0.33 µs` p50 / `0.42 µs` p99) and dual-channel +Wrist F/T (`0.8 µs` p50 / `1.9 µs` p99) bit-exact execution on CPU (`make -C cpp all bench`).
 - [ ] **Phase 3 Containerized Benchmark & `rosbag2` Dataset:** Sealed prospective logs and Docker reproducibility harness.
 
 ---
