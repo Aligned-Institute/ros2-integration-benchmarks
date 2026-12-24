@@ -29,7 +29,7 @@ class HDCPayloadDropDetector(Node):
     def __init__(self) -> None:
         super().__init__("hdc_payload_drop_detector")
 
-        self.declare_parameter("backend", "local")  # 'local' (reference HDC) or 'http'
+        self.declare_parameter("backend", "local")  # 'local', 'cpp', 'active_inference', or 'http'
         self.declare_parameter("endpoint_url", "")
         self.declare_parameter("calibrate_url", "")
         self.declare_parameter("api_key_env", "")
@@ -45,13 +45,29 @@ class HDCPayloadDropDetector(Node):
         self.declare_parameter("accel_max", 10.0)
         self.declare_parameter("calibration_ticks", 0)  # >0 enables one-shot online calibration
 
-        self.backend_name = str(self.get_parameter("backend").value)
+        self.backend_name = str(self.get_parameter("backend").value).strip().lower()
         self.target_joint = int(self.get_parameter("target_joint_index").value)
         self.calibration_ticks = int(self.get_parameter("calibration_ticks").value)
         self._cal_efforts: List[float] = []
         self._cal_velocities: List[float] = []
         self._cal_timestamps: List[float] = []
         self._calibrated = self.calibration_ticks <= 0
+
+        hdc_kwargs = (
+            {
+                "dim": 10000,
+                "seed": 2026,
+                "window_size": int(self.get_parameter("window_size").value),
+                "anomaly_threshold": float(self.get_parameter("anomaly_threshold").value),
+                "torque_min": float(self.get_parameter("torque_min").value),
+                "torque_max": float(self.get_parameter("torque_max").value),
+                "accel_min": float(self.get_parameter("accel_min").value),
+                "accel_max": float(self.get_parameter("accel_max").value),
+                "use_level_codebook": bool(self.get_parameter("use_level_codebook").value),
+            }
+            if self.backend_name in ("local", "cpp")
+            else {}
+        )
 
         self.supervisor = create_supervisor_backend(
             backend=self.backend_name,
@@ -60,15 +76,7 @@ class HDCPayloadDropDetector(Node):
             api_key_env=str(self.get_parameter("api_key_env").value),
             timeout_sec=float(self.get_parameter("timeout_sec").value),
             fail_closed=bool(self.get_parameter("fail_closed").value),
-            dim=10000,
-            seed=2026,
-            window_size=int(self.get_parameter("window_size").value),
-            anomaly_threshold=float(self.get_parameter("anomaly_threshold").value),
-            torque_min=float(self.get_parameter("torque_min").value),
-            torque_max=float(self.get_parameter("torque_max").value),
-            accel_min=float(self.get_parameter("accel_min").value),
-            accel_max=float(self.get_parameter("accel_max").value),
-            use_level_codebook=bool(self.get_parameter("use_level_codebook").value),
+            **hdc_kwargs,
         )
 
         # Real-time SensorData QoS: avoid retransmission stalls on 1,000 Hz telemetry

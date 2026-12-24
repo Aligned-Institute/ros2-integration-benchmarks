@@ -65,7 +65,8 @@ cd ros2-integration-benchmarks
 uv venv .venv
 uv pip install --python .venv/bin/python -e ".[dev,sim]"
 
-# 1. Verify the Peer-Review Audit Checklist & backend invariants (14 tests)
+# 1. Build the C++20 SIMD kernel (AVX-512 / AVX2 / ARM NEON) & verify all 17 tests
+make -C cpp all bench
 .venv/bin/python -m unittest discover -s tests -v
 
 # 2. Run the standalone 1,000 Hz payload-drop skeleton demo (~32 us/step in pure Python)
@@ -89,7 +90,7 @@ On Ubuntu 22.04 / 24.04 with **ROS 2 Humble** or **Jazzy** (`rclpy`, `sensor_msg
 
 ```bash
 source /opt/ros/jazzy/setup.bash
-# Default: local pure-Python reference HDC backend
+# Default: local pure-Python reference HDC backend (or -p backend:=cpp for <2 us C++20 SIMD)
 python3 ros2/hdc_payload_drop_detector.py
 
 # Pluggable HTTP/JSON backend (remote evaluation API or local edge daemon)
@@ -104,7 +105,7 @@ python3 ros2/hdc_payload_drop_detector.py --ros-args \
 
 ### One-Command Docker Reproducibility Harness
 
-Run the full unit test suite (14 tests) and the 20-episode 1,000 Hz MuJoCo 4.0 comparative baseline benchmark (including dual-channel Shoulder Torque + Wrist F/T fusion) in a pinned container:
+Run the native C++20 SIMD microbenchmark, full unit test suite (17 tests), and the 20-episode 1,000 Hz MuJoCo 4.0 comparative baseline benchmark (including dual-channel Shoulder Torque + Wrist F/T fusion) in a pinned container:
 
 ```bash
 docker build -t ros2-integration-benchmarks .
@@ -117,10 +118,16 @@ docker run --rm ros2-integration-benchmarks
 
 ```text
 ros2-integration-benchmarks/
+├── cpp/
+│   ├── include/hdc_kernel.hpp     # C++20 SIMD C ABI (AVX-512 / AVX2 / ARM NEON)
+│   ├── src/hdc_kernel.cpp         # Sub-microsecond 10k-bit bind/permute/bundle5/POPCNT + stateful step()
+│   ├── tests/bench_kernel.cpp     # Native 10,000-step microbenchmark (~0.33 us p50)
+│   ├── Makefile & CMakeLists.txt
 ├── hdc_robotics/
 │   ├── __init__.py
 │   ├── algebra.py                 # 10,000-bit HDCAlgebra (bit-packed permute, bit-sliced N=3/5 bundle, LHV, POPCNT)
-│   ├── backends.py                # Pluggable SupervisorBackend protocol (Local HDC, Active Inference, HTTP/JSON)
+│   ├── backends.py                # Pluggable SupervisorBackend protocol (Local, C++20 SIMD, Active Inference, HTTP)
+│   ├── cpp_kernel.py              # Zero-dependency ctypes bridge to libhdc_kernel.{dylib,so}
 │   └── detector.py                # PayloadDropSupervisor (LHV codebooks, one-shot calibration, invertible AbsenceSignal)
 ├── ros2/
 │   └── hdc_payload_drop_detector.py  # ROS 2 Node (BEST_EFFORT SensorData QoS + pluggable backend & online calibration)
@@ -131,11 +138,12 @@ ros2-integration-benchmarks/
 │   ├── step2_multifault_classifier.py # 6-DOF 4-class associative memory (5 KB) + LHV vs. Orthogonal noise ablation
 │   ├── step3_mujoco_arm_poc.py    # Real 1,000 Hz MuJoCo 4.0 6-DOF arm lifting & dropping a 2.5 kg cube
 │   ├── step4_benchmark_baselines.py   # 20-episode MuJoCo smoke test: Threshold vs. Kalman vs. GRU vs. HDC (+Wrist F/T)
-│   ├── step5_frozen_benchmark_suite.py # 200+ episode frozen (.npz + SHA-256) multi-fault suite + Active Inference replay
+│   ├── step5_frozen_benchmark_suite.py # 200+ episode frozen (.npz + SHA-256) multi-fault suite + C++20 & Active Inference replay
 │   └── step6_physical_ai_baselines.py  # PyTorch TCN + closed-loop PPO (50 Hz) & Diffusion Policy (20 Hz) vs. +1kHz HDC
 ├── tests/
 │   ├── test_hdc_invariants.py     # 9 Peer-Review Audit Checklist unit tests
-│   └── test_backends.py           # 5 pluggable backend parity, Active Inference & HTTP/JSON adapter unit tests
+│   ├── test_backends.py           # 5 pluggable backend parity, Active Inference & HTTP/JSON adapter unit tests
+│   └── test_cpp_kernel.py         # 3 bit-exact C++20 SIMD parity & <20 us p99 latency verification tests
 ├── .github/workflows/ci.yml       # GitHub Actions CI (Python 3.10 & 3.12)
 ├── Dockerfile                     # Pinned reproducibility container (tests + MuJoCo benchmark)
 ├── pyproject.toml
