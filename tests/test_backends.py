@@ -10,6 +10,7 @@ from unittest.mock import patch
 import urllib.error
 
 from hdc_robotics.backends import (
+    ActiveInferenceSupervisorBackend,
     HTTPJSONSupervisorBackend,
     LocalHDCSupervisorBackend,
     SupervisorBackend,
@@ -104,6 +105,30 @@ class TestSupervisorBackends(unittest.TestCase):
             res = backend.step(35.0, 0.5, 0.010)
             self.assertFalse(res.ready)
             self.assertFalse(res.payload_drop)
+
+    def test_active_inference_backend_rejects_emi_spike_and_detects_drop(self) -> None:
+        backend = create_supervisor_backend("active_inference")
+        self.assertIsInstance(backend, ActiveInferenceSupervisorBackend)
+        self.assertIsInstance(backend, SupervisorBackend)
+
+        # Calibrate on nominal ~65 N·m holding torque with realistic noise
+        nom_efforts = [65.0 + ((-1) ** i) * 3.0 for i in range(40)]
+        backend.calibrate_nominal(nom_efforts, [0.4] * 40, [i * 0.001 for i in range(40)])
+
+        # Single-tick -28 N·m EMI spike should not trigger a drop
+        for step in range(20):
+            eff = 37.0 if step == 10 else 65.0
+            res = backend.step(eff, 0.4, 0.04 + step * 0.001)
+            self.assertFalse(res.payload_drop)
+
+        # Sustained payload drop (~40 N·m) should trigger within a few ticks
+        triggered = False
+        for step in range(20):
+            res = backend.step(40.0, 0.4, 0.06 + step * 0.001)
+            if res.payload_drop:
+                triggered = True
+                break
+        self.assertTrue(triggered)
 
     def test_invalid_backend_raises(self) -> None:
         with self.assertRaises(ValueError):

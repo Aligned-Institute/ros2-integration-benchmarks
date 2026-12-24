@@ -2,6 +2,7 @@
 
 from .algebra import HDCAlgebra
 from .backends import (
+    ActiveInferenceSupervisorBackend,
     HTTPJSONSupervisorBackend,
     LocalHDCSupervisorBackend,
     SupervisorBackend,
@@ -15,6 +16,7 @@ __all__ = [
     "PayloadDropSupervisor",
     "SupervisorBackend",
     "LocalHDCSupervisorBackend",
+    "ActiveInferenceSupervisorBackend",
     "HTTPJSONSupervisorBackend",
     "create_supervisor_backend",
 ]

@@ -65,17 +65,22 @@ cd ros2-integration-benchmarks
 uv venv .venv
 uv pip install --python .venv/bin/python -e ".[dev,sim]"
 
-# 1. Verify the Peer-Review Audit Checklist mathematical invariants (9 tests)
+# 1. Verify the Peer-Review Audit Checklist & backend invariants (14 tests)
 .venv/bin/python -m unittest discover -s tests -v
 
 # 2. Run the standalone 1,000 Hz payload-drop skeleton demo (~32 us/step in pure Python)
 .venv/bin/python examples/simulate_payload_drop.py
 
-# 3. Run the Sandbox progression (Primitives -> 6-DOF Multi-Fault -> MuJoCo 4.0 Physics -> Baselines)
+# 3. Run the Sandbox progression (Primitives -> Multi-Fault -> MuJoCo Physics -> 200-Ep Frozen Suite)
 .venv/bin/python sandbox/step1_hdc_playground.py
 .venv/bin/python sandbox/step2_multifault_classifier.py
 .venv/bin/python sandbox/step3_mujoco_arm_poc.py
 .venv/bin/python sandbox/step4_benchmark_baselines.py
+.venv/bin/python sandbox/step5_frozen_benchmark_suite.py --episodes 200 --seed 42 --mode multifault
+
+# 4. Optional Physical AI baselines (PyTorch TCN + closed-loop PPO & Diffusion Policy)
+#    Requires optional extras: uv pip install --python .venv/bin/python -e ".[dev,sim,rl]"
+.venv/bin/python sandbox/step6_physical_ai_baselines.py
 ```
 
 ### Running the ROS 2 Supervisory Node
@@ -99,7 +104,7 @@ python3 ros2/hdc_payload_drop_detector.py --ros-args \
 
 ### One-Command Docker Reproducibility Harness
 
-Run the full unit test suite (13 tests) and the 20-episode 1,000 Hz MuJoCo 4.0 comparative baseline benchmark (including dual-channel Shoulder Torque + Wrist F/T fusion) in a pinned container:
+Run the full unit test suite (14 tests) and the 20-episode 1,000 Hz MuJoCo 4.0 comparative baseline benchmark (including dual-channel Shoulder Torque + Wrist F/T fusion) in a pinned container:
 
 ```bash
 docker build -t ros2-integration-benchmarks .
@@ -115,7 +120,7 @@ ros2-integration-benchmarks/
 ├── hdc_robotics/
 │   ├── __init__.py
 │   ├── algebra.py                 # 10,000-bit HDCAlgebra (bit-packed permute, bit-sliced N=3/5 bundle, LHV, POPCNT)
-│   ├── backends.py                # Pluggable SupervisorBackend protocol (local HDC & generic HTTP/JSON adapter)
+│   ├── backends.py                # Pluggable SupervisorBackend protocol (Local HDC, Active Inference, HTTP/JSON)
 │   └── detector.py                # PayloadDropSupervisor (LHV codebooks, one-shot calibration, invertible AbsenceSignal)
 ├── ros2/
 │   └── hdc_payload_drop_detector.py  # ROS 2 Node (BEST_EFFORT SensorData QoS + pluggable backend & online calibration)
@@ -125,10 +130,12 @@ ros2-integration-benchmarks/
 │   ├── step1_hdc_playground.py    # Interactive 10k-bit primitives, capacity curve & absence unwinding
 │   ├── step2_multifault_classifier.py # 6-DOF 4-class associative memory (5 KB) + LHV vs. Orthogonal noise ablation
 │   ├── step3_mujoco_arm_poc.py    # Real 1,000 Hz MuJoCo 4.0 6-DOF arm lifting & dropping a 2.5 kg cube
-│   └── step4_benchmark_baselines.py   # 20-episode MuJoCo benchmark: Threshold vs. Kalman vs. GRU vs. HDC (+Wrist F/T)
+│   ├── step4_benchmark_baselines.py   # 20-episode MuJoCo smoke test: Threshold vs. Kalman vs. GRU vs. HDC (+Wrist F/T)
+│   ├── step5_frozen_benchmark_suite.py # 200+ episode frozen (.npz + SHA-256) multi-fault suite + Active Inference replay
+│   └── step6_physical_ai_baselines.py  # PyTorch TCN + closed-loop PPO (50 Hz) & Diffusion Policy (20 Hz) vs. +1kHz HDC
 ├── tests/
 │   ├── test_hdc_invariants.py     # 9 Peer-Review Audit Checklist unit tests
-│   └── test_backends.py           # 4 pluggable backend parity & HTTP/JSON adapter unit tests
+│   └── test_backends.py           # 5 pluggable backend parity, Active Inference & HTTP/JSON adapter unit tests
 ├── .github/workflows/ci.yml       # GitHub Actions CI (Python 3.10 & 3.12)
 ├── Dockerfile                     # Pinned reproducibility container (tests + MuJoCo benchmark)
 ├── pyproject.toml
